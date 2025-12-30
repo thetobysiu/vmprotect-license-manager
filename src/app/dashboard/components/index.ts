@@ -1,0 +1,6 @@
+export { LicensesTab } from './LicensesTab'
+export { CreditHistoryTab } from './CreditHistoryTab'
+export { RequestsTab } from './RequestsTab'
+export { ProductsTab } from './ProductsTab'
+export { UsersTab } from './UsersTab'
+export { CreditsTab } from './CreditsTab'
