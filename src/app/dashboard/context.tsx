@@ -25,6 +25,10 @@ interface DashboardContextType {
   setDefaultLang: (lang: Language) => Promise<void>
   tr: (key: TranslationKey) => string
   
+  // Settings
+  settings: Record<string, string>
+  updateSetting: (key: string, value: string) => Promise<void>
+  
   // Data
   licenses: License[]
   products: Product[]
@@ -78,6 +82,7 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
   // Data state
   const [licenses, setLicenses] = useState<License[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  const [settings, setSettings] = useState<Record<string, string>>({})
   const [users, setUsers] = useState<User[]>([])
   const [transactions, setTransactions] = useState<CreditTransaction[]>([])
   const [requests, setRequests] = useState<ApprovalRequest[]>([])
@@ -88,30 +93,28 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
 
   const tr = useCallback((key: TranslationKey) => t(lang, key), [lang])
 
-  // Load language: first from localStorage, then from server default
+  // Load language and settings
   useEffect(() => {
-    const loadLanguage = async () => {
-      // Check localStorage first (user override)
-      const saved = localStorage.getItem('lang') as Language
-      if (saved) {
-        setLang(saved)
-        return
-      }
-      
-      // Load default from server settings
+    const loadSettings = async () => {
       try {
         const res = await fetch('/api/settings')
         if (res.ok) {
           const data = await res.json()
-          if (data.settings?.language) {
+          setSettings(data.settings || {})
+          
+          // Check localStorage first for language (user override)
+          const saved = localStorage.getItem('lang') as Language
+          if (saved) {
+            setLang(saved)
+          } else if (data.settings?.language) {
             setLang(data.settings.language as Language)
           }
         }
       } catch (err) {
-        console.error('Failed to load language settings:', err)
+        console.error('Failed to load settings:', err)
       }
     }
-    loadLanguage()
+    loadSettings()
   }, [])
 
   // Save language changes to localStorage
@@ -129,9 +132,26 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
       })
       if (res.ok) {
         setLang(newLang)
+        setSettings(prev => ({ ...prev, language: newLang }))
       }
     } catch (err) {
       console.error('Failed to save default language:', err)
+    }
+  }, [])
+
+  // Update any setting (admin only)
+  const updateSetting = useCallback(async (key: string, value: string) => {
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, value })
+      })
+      if (res.ok) {
+        setSettings(prev => ({ ...prev, [key]: value }))
+      }
+    } catch (err) {
+      console.error('Failed to save setting:', err)
     }
   }, [])
 
@@ -278,6 +298,8 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
     setLang,
     setDefaultLang,
     tr,
+    settings,
+    updateSetting,
     licenses,
     products,
     users,

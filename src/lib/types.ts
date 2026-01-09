@@ -49,6 +49,9 @@ export interface License {
   duration_months: number
   credits_used: number
   is_active: boolean
+  refunded?: boolean
+  hwid_change_count: number
+  last_hwid_change_at?: string
   seller?: User
   product?: Product
 }
@@ -62,6 +65,8 @@ export interface ApprovalRequest {
   seller_id: string
   request_type: RequestType
   reason: string
+  original_hwid: string | null
+  original_license_key: string | null
   new_hwid: string | null
   status: RequestStatus
   created_at: string

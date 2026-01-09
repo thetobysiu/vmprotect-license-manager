@@ -11,15 +11,22 @@ interface HwidChangeModalProps {
 }
 
 export function HwidChangeModal({ request, onClose }: HwidChangeModalProps) {
-  const { licenses, tr, refreshRequests, refreshLicenses } = useDashboard()
+  const { licenses, tr, lang, refreshRequests, refreshLicenses, refreshTransactions, settings } = useDashboard()
   
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [newKey, setNewKey] = useState('')
   const [copied, setCopied] = useState(false)
+  const [chargeCredits, setChargeCredits] = useState(false)
+  const [customCredits, setCustomCredits] = useState('')
+  const [updateFreeChangeDate, setUpdateFreeChangeDate] = useState(false)
 
   const license = licenses.find(l => l.id === request.license_id)
+  
+  // Calculate default credit cost (30% of license credits)
+  const defaultCostPercent = parseFloat(settings.hwid_change_cost_percent || '30') / 100
+  const defaultCost = license ? Math.round((license.credits_used || 1) * defaultCostPercent * 100) / 100 : 0
 
   // Auto-close after success
   useEffect(() => {
@@ -44,13 +51,19 @@ export function HwidChangeModal({ request, onClose }: HwidChangeModalProps) {
     setError('')
 
     try {
+      const creditsToCharge = chargeCredits 
+        ? (customCredits ? parseFloat(customCredits) : defaultCost)
+        : 0
+
       const res = await fetch('/api/requests', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           request_id: request.id,
           status: 'approved',
-          new_hwid: request.new_hwid // Use requested HWID directly
+          new_hwid: request.new_hwid,
+          charge_credits: creditsToCharge,
+          update_free_change_date: updateFreeChangeDate
         })
       })
 
@@ -64,7 +77,7 @@ export function HwidChangeModal({ request, onClose }: HwidChangeModalProps) {
       setSuccess(true)
       setNewKey(data.new_license_key || '')
       
-      await Promise.all([refreshRequests(), refreshLicenses()])
+      await Promise.all([refreshRequests(), refreshLicenses(), refreshTransactions()])
     } catch (err) {
       setError('Failed to process request')
     } finally {
@@ -145,6 +158,51 @@ export function HwidChangeModal({ request, onClose }: HwidChangeModalProps) {
 
             <div className="bg-yellow-900/30 border border-yellow-700 rounded-lg p-3 text-sm text-yellow-400">
               {tr('newKeyGenerated')}
+            </div>
+
+            {/* Admin Options */}
+            <div className="bg-gray-700/50 rounded-lg p-3 space-y-3">
+              {/* Charge Credits */}
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={chargeCredits}
+                  onChange={e => setChargeCredits(e.target.checked)}
+                  className="w-4 h-4 rounded border-gray-600 bg-gray-700 text-blue-600"
+                />
+                <span className="text-sm text-gray-300">
+                  {lang === 'zh' ? '扣除积分' : 'Charge credits'}
+                </span>
+              </label>
+              {chargeCredits && (
+                <div className="flex items-center gap-2 ml-6">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={customCredits}
+                    onChange={e => setCustomCredits(e.target.value)}
+                    placeholder={`${defaultCost}`}
+                    className="w-24 px-2 py-1 bg-gray-700 border border-gray-600 rounded text-white text-sm"
+                  />
+                  <span className="text-xs text-gray-400">
+                    {lang === 'zh' ? `默认: ${defaultCost}` : `Default: ${defaultCost}`}
+                  </span>
+                </div>
+              )}
+              
+              {/* Update Free Change Date */}
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={updateFreeChangeDate}
+                  onChange={e => setUpdateFreeChangeDate(e.target.checked)}
+                  className="w-4 h-4 rounded border-gray-600 bg-gray-700 text-green-600"
+                />
+                <span className="text-sm text-gray-300">
+                  {lang === 'zh' ? '更新免费换机日期 (视为免费换机)' : 'Update free change date (count as free)'}
+                </span>
+              </label>
             </div>
 
             {error && (

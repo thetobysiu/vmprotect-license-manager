@@ -11,6 +11,7 @@ type FilterType = 'all' | 'add' | 'deduct'
 export function CreditHistoryTab() {
   const { transactions, users, licenses, products, isAdmin, tr, lang, refreshTransactions } = useDashboard()
   const [filter, setFilter] = useState<FilterType>('all')
+  const [sellerFilter, setSellerFilter] = useState<string>('all')
   const [selectedLicense, setSelectedLicense] = useState<License | null>(null)
   const [showClearConfirm, setShowClearConfirm] = useState(false)
   const [clearing, setClearing] = useState(false)
@@ -72,9 +73,20 @@ export function CreditHistoryTab() {
   }
 
   const filteredTransactions = useMemo(() => {
-    if (filter === 'all') return transactions
-    return transactions.filter(t => t.transaction_type === filter)
-  }, [transactions, filter])
+    let filtered = transactions
+    
+    // Filter by transaction type
+    if (filter !== 'all') {
+      filtered = filtered.filter(t => t.transaction_type === filter)
+    }
+    
+    // Filter by seller (admin only)
+    if (isAdmin && sellerFilter !== 'all') {
+      filtered = filtered.filter(t => t.seller_id === sellerFilter)
+    }
+    
+    return filtered
+  }, [transactions, filter, sellerFilter, isAdmin])
 
   const getSellerName = (sellerId: string) => {
     const user = users.find(u => u.id === sellerId)
@@ -145,6 +157,18 @@ export function CreditHistoryTab() {
         
         {isAdmin && (
           <div className="ml-auto flex items-center gap-2">
+            <select
+              value={sellerFilter}
+              onChange={(e) => setSellerFilter(e.target.value)}
+              className="px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-sm text-gray-300 focus:outline-none focus:border-blue-500"
+            >
+              <option value="all">{tr('allSellers') || 'All Sellers'}</option>
+              {users.filter(u => u.role === 'seller').map(user => (
+                <option key={user.id} value={user.id}>
+                  {user.name || user.username}
+                </option>
+              ))}
+            </select>
             <button
               onClick={() => { setEditMode(!editMode); setSelectedIds(new Set()) }}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${

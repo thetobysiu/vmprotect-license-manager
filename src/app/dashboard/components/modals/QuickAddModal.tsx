@@ -9,12 +9,12 @@ interface QuickAddModalProps {
 }
 
 export function QuickAddModal({ onClose }: QuickAddModalProps) {
-  const { user, products, tr, refreshLicenses, refreshTransactions, updateUserCredits } = useDashboard()
+  const { user, products, tr, lang, refreshLicenses, refreshTransactions, updateUserCredits } = useDashboard()
   
   const [productId, setProductId] = useState(products[0]?.id || '')
   const [customerName, setCustomerName] = useState('')
   const [hwid, setHwid] = useState('')
-  const [duration, setDuration] = useState(1)
+  const [duration, setDuration] = useState<number>(1)
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
@@ -170,15 +170,17 @@ export function QuickAddModal({ onClose }: QuickAddModalProps) {
             </div>
             
             <div>
-              <label className="block text-sm text-gray-400 mb-2">{tr('duration')} (1-12 {tr('months')})</label>
-              <input
-                type="number"
-                min={1}
-                max={12}
+              <label className="block text-sm text-gray-400 mb-2">{tr('duration')}</label>
+              <select
                 value={duration}
-                onChange={e => setDuration(Math.min(12, Math.max(1, parseInt(e.target.value) || 1)))}
+                onChange={e => setDuration(parseFloat(e.target.value))}
                 className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2.5 text-white"
-              />
+              >
+                <option value={0.3}>7 {lang === 'zh' ? '日' : 'days'}</option>
+                {[1, 2, 3, 4, 5, 6].map(m => (
+                  <option key={m} value={m}>{m} {lang === 'zh' ? '月' : (m === 1 ? 'month' : 'months')}</option>
+                ))}
+              </select>
             </div>
 
             <div className="bg-gray-700/50 rounded-lg p-3 text-sm text-gray-400">

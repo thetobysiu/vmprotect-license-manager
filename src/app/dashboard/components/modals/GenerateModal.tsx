@@ -8,7 +8,7 @@ interface GenerateEntry {
   id: number
   customerName: string
   hwid: string
-  durationMonths: number
+  durationMonths: number // Can be 0.3 for 7 days
 }
 
 let entryIdCounter = 0
@@ -70,7 +70,7 @@ export function GenerateModal({ onClose }: GenerateModalProps) {
           id: ++entryIdCounter,
           customerName,
           hwid,
-          durationMonths: Math.min(12, Math.max(1, parseInt(durationStr) || 1))
+          durationMonths: Math.min(12, Math.max(0.3, parseFloat(durationStr) || 1))
         })
       } else if (parts.length === 1 && parts[0]) {
         // Just HWID
@@ -352,14 +352,16 @@ export function GenerateModal({ onClose }: GenerateModalProps) {
                             />
                           </td>
                           <td className="px-3 py-2">
-                            <input
-                              type="number"
-                              min={1}
-                              max={12}
+                            <select
                               value={entry.durationMonths}
-                              onChange={e => updateEntry(entry.id, 'durationMonths', Math.min(12, Math.max(1, parseInt(e.target.value) || 1)))}
-                              className="w-full bg-gray-700 border border-gray-600 rounded px-2 py-1 text-white text-xs text-center"
-                            />
+                              onChange={e => updateEntry(entry.id, 'durationMonths', parseFloat(e.target.value))}
+                              className="w-full bg-gray-700 border border-gray-600 rounded px-1 py-1 text-white text-xs"
+                            >
+                              <option value={0.3}>7{lang === 'zh' ? '日' : 'd'}</option>
+                              {[1,2,3,4,5,6].map(m => (
+                                <option key={m} value={m}>{m}{lang === 'zh' ? '月' : 'm'}</option>
+                              ))}
+                            </select>
                           </td>
                           <td className="px-3 py-2">
                             <button

@@ -72,9 +72,13 @@ export async function POST(request: NextRequest) {
     const now = new Date()
     const baseDate = currentExpiry > now ? currentExpiry : now
     
-    // Add duration_months to the base date
+    // Add duration to the base date (< 0.5 = 7 days, otherwise months)
     const expiryDate = new Date(baseDate)
-    expiryDate.setMonth(expiryDate.getMonth() + duration_months)
+    if (duration_months < 0.5) {
+      expiryDate.setDate(expiryDate.getDate() + 7)
+    } else {
+      expiryDate.setMonth(expiryDate.getMonth() + Math.floor(duration_months))
+    }
     
     // Format as YYYY-MM-DD for database
     const newExpiryStr = expiryDate.toISOString().split('T')[0]

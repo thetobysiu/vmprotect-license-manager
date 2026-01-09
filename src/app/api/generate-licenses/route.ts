@@ -84,7 +84,12 @@ export async function POST(request: NextRequest) {
       const { hwid, customer_name, duration_months = 1 } = entry
 
       const expiryDate = new Date(now)
-      expiryDate.setMonth(expiryDate.getMonth() + duration_months)
+      // 0.3 = 7 days, otherwise months (use tolerance for float comparison)
+      if (duration_months < 0.5) {
+        expiryDate.setDate(expiryDate.getDate() + 7)
+      } else {
+        expiryDate.setMonth(expiryDate.getMonth() + Math.floor(duration_months))
+      }
 
       const licenseKey = generateLicenseKey(
         product,

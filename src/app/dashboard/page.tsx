@@ -73,19 +73,19 @@ function DashboardContent() {
         <div className="max-w-7xl mx-auto px-4 py-3">
           <div className="flex items-center justify-between">
             {/* Logo & Title */}
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-600 rounded-lg">
-                <KeyRound className="w-5 h-5 text-white" />
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="p-1.5 sm:p-2 bg-blue-600 rounded-lg">
+                <KeyRound className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
               </div>
-              <h1 className="text-lg font-bold text-white">{tr('licenseManager')}</h1>
+              <h1 className="text-lg font-bold text-white hidden md:block">{tr('licenseManager')}</h1>
             </div>
 
             {/* User Info & Actions */}
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2 sm:gap-4">
               {/* Credits */}
-              <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-700 rounded-lg">
-                <span className="text-sm text-gray-400">{tr('credits')}:</span>
-                <span className="text-sm font-bold text-blue-400">{user?.credit_balance || 0}</span>
+              <div className="flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 bg-gray-700 rounded-lg">
+                <span className="text-xs sm:text-sm text-gray-400 hidden sm:inline">{tr('credits')}:</span>
+                <span className="text-xs sm:text-sm font-bold text-blue-400">{user?.credit_balance || 0}</span>
               </div>
 
               {/* User Name & Role */}
@@ -103,10 +103,10 @@ function DashboardContent() {
                 <Globe className="w-5 h-5" />
               </button>
 
-              {/* Change Password */}
+              {/* Change Password - hidden on mobile */}
               <button
                 onClick={() => setShowPasswordModal(true)}
-                className="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm text-gray-300"
+                className="hidden sm:block px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm text-gray-300"
               >
                 {tr('changePassword')}
               </button>

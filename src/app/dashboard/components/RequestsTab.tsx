@@ -309,22 +309,50 @@ export function RequestsTab({ onProcessHwid }: RequestsTabProps) {
                               <Info className="w-3 h-3" />
                               <span className="font-medium">{license.customer_name || 'N/A'}</span>
                             </button>
-                            {req.request_type === 'change_hwid' && req.status === 'approved' && (
-                              <div className="flex items-center gap-1">
-                                <span className="text-gray-500 font-mono text-[10px] truncate max-w-[200px]">
-                                  {license.license_key.substring(0, 30)}...
-                                </span>
-                                <button
-                                  onClick={() => copyHwid(license.license_key, req.id)}
-                                  className="p-0.5 hover:bg-gray-600 rounded"
-                                  title={tr('copyToClipboard')}
-                                >
-                                  {copiedHwid === req.id ? (
-                                    <Check className="w-3 h-3 text-green-400" />
-                                  ) : (
-                                    <Copy className="w-3 h-3 text-gray-400" />
-                                  )}
-                                </button>
+                            {req.request_type === 'change_hwid' && (
+                              <div className="space-y-1 mt-1">
+                                <div className="text-gray-500 font-mono text-[10px] break-all">
+                                  <span className="text-gray-600">Old HWID:</span> {req.original_hwid || license.hwid || 'N/A'}
+                                </div>
+                                <div className="text-gray-400 font-mono text-[10px] break-all">
+                                  <span className="text-gray-600">New HWID:</span> {req.new_hwid || 'N/A'}
+                                </div>
+                                {req.original_license_key && isAdmin && (
+                                  <div className="flex items-center gap-1">
+                                    <div className="text-red-400 font-mono text-[10px] break-all">
+                                      <span className="text-gray-600">Old Key:</span> {req.original_license_key.substring(0, 25)}...
+                                    </div>
+                                    <button
+                                      onClick={() => copyHwid(req.original_license_key || '', `old-${req.id}`)}
+                                      className="p-0.5 hover:bg-gray-600 rounded"
+                                      title="Copy old license key"
+                                    >
+                                      {copiedHwid === `old-${req.id}` ? (
+                                        <Check className="w-3 h-3 text-green-400" />
+                                      ) : (
+                                        <Copy className="w-3 h-3 text-gray-400" />
+                                      )}
+                                    </button>
+                                  </div>
+                                )}
+                                {req.status === 'approved' && (
+                                  <div className="flex items-center gap-1 mt-1">
+                                    <span className="text-green-500 font-mono text-[10px] truncate max-w-[180px]">
+                                      {license.license_key.substring(0, 25)}...
+                                    </span>
+                                    <button
+                                      onClick={() => copyHwid(license.license_key, req.id)}
+                                      className="p-0.5 hover:bg-gray-600 rounded"
+                                      title={tr('copyToClipboard')}
+                                    >
+                                      {copiedHwid === req.id ? (
+                                        <Check className="w-3 h-3 text-green-400" />
+                                      ) : (
+                                        <Copy className="w-3 h-3 text-gray-400" />
+                                      )}
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>

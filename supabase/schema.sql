@@ -62,7 +62,7 @@ CREATE TABLE users (
     password_hash TEXT NOT NULL,
     role user_role DEFAULT 'seller',
     name TEXT,
-    credit_balance INTEGER DEFAULT 0,
+    credit_balance NUMERIC(10,2) DEFAULT 0,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -85,17 +85,19 @@ CREATE TABLE licenses (
     hwid TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     expiry_date DATE,
-    duration_months INTEGER DEFAULT 1,
-    credits_used INTEGER DEFAULT 1,
+    duration_months NUMERIC(10,2) DEFAULT 1,
+    credits_used NUMERIC(10,2) DEFAULT 1,
     is_active BOOLEAN DEFAULT TRUE,
-    refunded BOOLEAN DEFAULT FALSE
+    refunded BOOLEAN DEFAULT FALSE,
+    hwid_change_count INTEGER DEFAULT 0,
+    last_hwid_change_at TIMESTAMPTZ
 );
 
 -- Credit transactions table (after licenses so we can reference it)
 CREATE TABLE credit_transactions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    amount INTEGER NOT NULL,
+    amount NUMERIC(10,2) NOT NULL,
     transaction_type transaction_type NOT NULL,
     reason TEXT,
     admin_id UUID REFERENCES users(id),
@@ -110,6 +112,8 @@ CREATE TABLE approval_requests (
     seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     request_type request_type NOT NULL,
     reason TEXT NOT NULL,
+    original_hwid TEXT,
+    original_license_key TEXT,
     new_hwid TEXT,
     status request_status DEFAULT 'pending',
     created_at TIMESTAMPTZ DEFAULT NOW(),

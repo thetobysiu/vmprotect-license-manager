@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { X, Loader2, RefreshCw, Key } from 'lucide-react'
+import { useState, useMemo } from 'react'
+import { X, Loader2, RefreshCw, Key, Copy, Check, AlertCircle } from 'lucide-react'
 import { useDashboard } from '../../context'
 import { License, RequestType } from '@/lib/types'
 
@@ -12,15 +12,47 @@ interface RequestModalProps {
 }
 
 export function RequestModal({ license, requestType, onClose }: RequestModalProps) {
-  const { tr, refreshRequests } = useDashboard()
+  const { tr, lang, refreshRequests, refreshLicenses, refreshTransactions, user, settings, updateUserCredits } = useDashboard()
   
   const [reason, setReason] = useState('')
   const [newHwid, setNewHwid] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
+  const [autoApproved, setAutoApproved] = useState(false)
+  const [newLicenseKey, setNewLicenseKey] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [payForChange, setPayForChange] = useState(false)
 
   const isRefund = requestType === 'refund'
+  
+  // Calculate free change availability (one per month)
+  const freeChangeInfo = useMemo(() => {
+    if (!license.last_hwid_change_at) {
+      return { hasFree: true, nextFreeDate: null }
+    }
+    const lastChange = new Date(license.last_hwid_change_at)
+    const nextFree = new Date(lastChange)
+    nextFree.setMonth(nextFree.getMonth() + 1)
+    const now = new Date()
+    return { 
+      hasFree: now >= nextFree, 
+      nextFreeDate: nextFree 
+    }
+  }, [license.last_hwid_change_at])
+
+  // Calculate credit cost for paid HWID change
+  const hwidChangeCostPercent = parseFloat(settings.hwid_change_cost_percent || '30') / 100
+  const creditCost = Math.round((license.credits_used || 1) * hwidChangeCostPercent * 100) / 100
+  const canAffordPaidChange = user?.role === 'admin' || (user?.credit_balance || 0) >= creditCost
+
+  const copyKey = async () => {
+    if (newLicenseKey) {
+      await navigator.clipboard.writeText(newLicenseKey)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -35,6 +67,12 @@ export function RequestModal({ license, requestType, onClose }: RequestModalProp
       return
     }
 
+    // Check if paid change is selected but can't afford
+    if (!isRefund && !freeChangeInfo.hasFree && payForChange && !canAffordPaidChange) {
+      setError(lang === 'zh' ? '积分不足' : 'Insufficient credits')
+      return
+    }
+
     setSubmitting(true)
     setError('')
 
@@ -46,7 +84,8 @@ export function RequestModal({ license, requestType, onClose }: RequestModalProp
           license_id: license.id,
           request_type: requestType,
           reason: reason.trim(),
-          new_hwid: isRefund ? null : newHwid.trim()
+          new_hwid: isRefund ? null : newHwid.trim(),
+          pay_for_change: !isRefund && !freeChangeInfo.hasFree && payForChange
         })
       })
 
@@ -58,8 +97,20 @@ export function RequestModal({ license, requestType, onClose }: RequestModalProp
       }
 
       setSuccess(true)
-      await refreshRequests()
-      setTimeout(onClose, 1500)
+      
+      // Check if auto-approved (free or paid HWID change)
+      if (data.auto_approved && data.new_license_key) {
+        setAutoApproved(true)
+        setNewLicenseKey(data.new_license_key)
+        // Update user credits if paid change
+        if (data.credits_deducted && user && user.role !== 'admin') {
+          updateUserCredits(user.credit_balance - data.credits_deducted)
+        }
+        await Promise.all([refreshRequests(), refreshLicenses(), refreshTransactions()])
+      } else {
+        await refreshRequests()
+        setTimeout(onClose, 1500)
+      }
     } catch (err) {
       setError('Failed to submit request')
     } finally {
@@ -103,8 +154,36 @@ export function RequestModal({ license, requestType, onClose }: RequestModalProp
         </div>
 
         {success ? (
-          <div className="bg-green-900/50 border border-green-700 text-green-400 p-4 rounded-lg text-center">
-            {tr('requestSubmitted')}
+          <div className="space-y-4">
+            <div className="bg-green-900/50 border border-green-700 text-green-400 p-4 rounded-lg text-center">
+              {autoApproved 
+                ? (lang === 'zh' ? '免费换机成功！' : 'Free HWID change approved!')
+                : tr('requestSubmitted')
+              }
+            </div>
+            {autoApproved && newLicenseKey && (
+              <div className="bg-gray-700 rounded-lg p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-sm text-gray-400">{tr('serialNumber')}:</p>
+                  <button
+                    onClick={copyKey}
+                    className="flex items-center gap-1 px-2 py-1 bg-gray-600 hover:bg-gray-500 rounded text-xs text-white"
+                  >
+                    {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    {copied ? tr('copied') : tr('copyToClipboard')}
+                  </button>
+                </div>
+                <p className="font-mono text-xs text-white break-all">{newLicenseKey}</p>
+              </div>
+            )}
+            {autoApproved && (
+              <button
+                onClick={onClose}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg py-2.5"
+              >
+                {tr('close')}
+              </button>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -119,6 +198,40 @@ export function RequestModal({ license, requestType, onClose }: RequestModalProp
                   className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2.5 text-white font-mono text-sm"
                   required
                 />
+                {freeChangeInfo.hasFree ? (
+                  <p className="mt-2 text-xs text-green-400">
+                    ✓ {lang === 'zh' ? '本月免费换机可用，无需审批' : 'Monthly free change available - no approval needed'}
+                  </p>
+                ) : (
+                  <div className="mt-3 space-y-2">
+                    <p className="text-xs text-yellow-400">
+                      {lang === 'zh' 
+                        ? `下次免费换机: ${freeChangeInfo.nextFreeDate?.toLocaleDateString()}`
+                        : `Next free change: ${freeChangeInfo.nextFreeDate?.toLocaleDateString()}`
+                      }
+                    </p>
+                    <label className="flex items-center gap-2 p-2 bg-gray-700/50 rounded-lg cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={payForChange}
+                        onChange={e => setPayForChange(e.target.checked)}
+                        className="w-4 h-4 rounded border-gray-600 bg-gray-700 text-blue-600"
+                      />
+                      <span className="text-sm text-gray-300">
+                        {lang === 'zh' 
+                          ? `立即换机 (消耗 ${creditCost} 积分，无需审批)`
+                          : `Change now (${creditCost} credits, no approval)`
+                        }
+                      </span>
+                    </label>
+                    {payForChange && !canAffordPaidChange && (
+                      <p className="text-xs text-red-400 flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" />
+                        {lang === 'zh' ? '积分不足' : 'Insufficient credits'}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
             

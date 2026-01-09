@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react'
 import { X, Loader2, RotateCcw, Copy, Check } from 'lucide-react'
-import { format, addMonths } from 'date-fns'
+import { format, addMonths, addDays } from 'date-fns'
 import { useDashboard } from '../../context'
 import { License } from '@/lib/types'
 
@@ -12,9 +12,9 @@ interface RenewalModalProps {
 }
 
 export function RenewalModal({ license, onClose }: RenewalModalProps) {
-  const { user, products, tr, refreshLicenses, refreshTransactions, updateUserCredits } = useDashboard()
+  const { user, products, tr, lang, refreshLicenses, refreshTransactions, updateUserCredits } = useDashboard()
   
-  const [duration, setDuration] = useState(1)
+  const [duration, setDuration] = useState<number>(1)
   const [renewing, setRenewing] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
@@ -43,6 +43,10 @@ export function RenewalModal({ license, onClose }: RenewalModalProps) {
     const currentExpiry = new Date(license.expiry_date)
     const now = new Date()
     const baseDate = currentExpiry > now ? currentExpiry : now
+    // 0.3 = 7 days, otherwise months
+    if (duration === 0.3) {
+      return addDays(baseDate, 7)
+    }
     return addMonths(baseDate, duration)
   }, [license.expiry_date, duration])
 
@@ -169,11 +173,12 @@ export function RenewalModal({ license, onClose }: RenewalModalProps) {
               <label className="block text-sm text-gray-400 mb-2">{tr('duration')}</label>
               <select
                 value={duration}
-                onChange={e => setDuration(parseInt(e.target.value))}
+                onChange={e => setDuration(parseFloat(e.target.value))}
                 className="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2.5 text-white"
               >
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => (
-                  <option key={m} value={m}>{m} {m === 1 ? tr('month') : tr('months')}</option>
+                <option value={0.3}>7 {lang === 'zh' ? '日' : 'days'} (0.3 {tr('credits')})</option>
+                {[1, 2, 3, 4, 5, 6].map(m => (
+                  <option key={m} value={m}>{m} {lang === 'zh' ? '月' : (m === 1 ? 'month' : 'months')}</option>
                 ))}
               </select>
             </div>

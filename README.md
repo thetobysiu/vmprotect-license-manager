@@ -28,8 +28,11 @@ As a software developer using VMProtect for copy protection, you face a challeng
 - **📦 Multi-product** - Support multiple products with individual RSA key pairs
 - **🔄 Renewals & Refunds** - Built-in approval workflow for license management
 - **📊 Full Audit Trail** - Track all license generations, credit transactions, and requests
-- **🌐 Bilingual** - Full English and Chinese language support
-- **📱 Responsive** - Works on desktop and mobile devices
+- **⏱️ Flexible Duration** - 7-day (0.3 credits) to 6-month license options
+- **🔑 HWID Management** - Monthly free change + paid instant change option
+- **📋 Sortable Tables** - Click columns to sort by customer, date, credits
+- **🌐 Bilingual** - Full English and Chinese language support (日/月 labels)
+- **📱 Mobile Optimized** - Responsive design for all screen sizes
 - **🚀 Easy Deploy** - One-click deploy to Vercel
 
 ## 🖼️ Screenshots
@@ -139,21 +142,49 @@ npm start
 | Feature | Description |
 |---------|-------------|
 | **User Management** | Create/delete seller accounts, manage assigned products |
-| **Credit Management** | Add/deduct credits, view transaction history |
+| **Credit Management** | Add/deduct credits (supports decimals like 0.3), view transaction history |
 | **Product Management** | Import VMProtect XML, assign products to sellers |
-| **License Overview** | View all licenses, filter, search, export, bulk operations |
+| **License Overview** | Sortable columns, filters, search by customer/HWID, export CSV, bulk delete |
 | **Import Licenses** | Import existing licenses via XML or text |
-| **Request Approval** | Approve/reject refund and HWID change requests |
+| **Request Approval** | Approve/reject refund and HWID change requests with optional credit charge |
+| **HWID Settings** | Configure HWID change cost percentage (default 30%) |
 
 ### Seller Features
 
 | Feature | Description |
 |---------|-------------|
-| **Generate Licenses** | Bulk generate via CSV or single quick-add |
-| **My Licenses** | View, filter, export your generated licenses |
-| **Renewals** | Extend license expiry (uses credits) |
+| **Generate Licenses** | Bulk generate via CSV or single quick-add (7 days to 6 months) |
+| **My Licenses** | Sortable table with customer, HWID, created, expiry, credits columns |
+| **Renewals** | Extend license expiry (7 days = 0.3 credits, 1-6 months) |
 | **Refund Requests** | Submit refund requests to admin |
-| **HWID Changes** | Request hardware ID changes for customers |
+| **HWID Changes** | One free change per month, or pay 30% credits for instant change |
+
+### Credit System
+
+| Duration | Credits | Notes |
+|----------|---------|-------|
+| 7 days | 0.3 | Short-term trial |
+| 1 month | 1.0 | Standard |
+| 2 months | 2.0 | ... |
+| 6 months | 6.0 | Maximum |
+
+### HWID Change Options
+
+| Option | Cost | Approval |
+|--------|------|----------|
+| Monthly free | 0 | Auto-approved (once per month per license) |
+| Paid instant | 30% of license credits | Auto-approved |
+| Request approval | Admin decides | Admin can charge 0 or custom amount |
+
+### License Key Tracking
+
+When a HWID change is requested, the system now stores:
+- **Original HWID** - The previous hardware ID
+- **Original License Key** - The old serial number (for blocklist use)
+- **New HWID** - The updated hardware ID
+- **New License Key** - Generated after approval
+
+This allows you to maintain a blocklist of compromised or revoked keys while keeping full audit history.
 
 ## 🔧 VMProtect Integration
 
@@ -240,12 +271,12 @@ The entire payload is RSA-encrypted with PKCS#1 v1.5 padding and Base64-encoded 
 
 | Table | Purpose |
 |-------|---------|
-| `users` | Admin/seller accounts with credit balance |
+| `users` | Admin/seller accounts with credit balance (NUMERIC for decimals) |
 | `products` | RSA keys, product codes |
 | `seller_products` | Product-seller assignments |
-| `licenses` | All generated licenses |
+| `licenses` | All generated licenses (duration_months, credits_used as NUMERIC) |
 | `credit_transactions` | Credit history with license links |
-| `approval_requests` | Refund/HWID change workflow |
+| `approval_requests` | Refund/HWID change workflow (stores original HWID and license key) |
 | `settings` | Global app settings |
 
 ## 🔒 Security

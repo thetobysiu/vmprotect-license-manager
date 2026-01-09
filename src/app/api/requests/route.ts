@@ -27,9 +27,14 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  // Select all columns except original_license_key for sellers
+  const selectColumns = session.role === 'admin' 
+    ? '*' 
+    : 'id, license_id, seller_id, request_type, reason, original_hwid, new_hwid, status, created_at, resolved_at, resolved_by'
+
   let query = supabase
     .from('approval_requests')
-    .select('*')
+    .select(selectColumns)
     .order('created_at', { ascending: false })
 
   if (session.role !== 'admin') {
@@ -51,8 +56,139 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const { license_id, request_type, reason, new_hwid } = await request.json()
+  const { license_id, request_type, reason, new_hwid, pay_for_change } = await request.json()
 
+  // Get license to store original HWID
+  const { data: license } = await supabase
+    .from('licenses')
+    .select('*, products(*)')
+    .eq('id', license_id)
+    .single()
+
+  const originalHwid = license?.hwid || null
+  const originalLicenseKey = license?.license_key || null
+
+  // For HWID change, check if free or paid auto-approval
+  if (request_type === 'change_hwid' && new_hwid && license) {
+    const product = license.products
+    
+    // Check monthly free change availability
+    const lastChange = license.last_hwid_change_at ? new Date(license.last_hwid_change_at) : null
+    const now = new Date()
+    let hasFreeChange = false
+    if (!lastChange) {
+      hasFreeChange = true
+    } else {
+      const nextFree = new Date(lastChange)
+      nextFree.setMonth(nextFree.getMonth() + 1)
+      hasFreeChange = now >= nextFree
+    }
+
+    // Auto-approve if free change available OR paid change requested
+    if ((hasFreeChange || pay_for_change) && product) {
+      let creditsDeducted = 0
+
+      // Handle paid change
+      if (!hasFreeChange && pay_for_change) {
+        // Get hwid_change_cost_percent from settings (default 30%)
+        const { data: settingsData } = await supabase
+          .from('settings')
+          .select('value')
+          .eq('key', 'hwid_change_cost_percent')
+          .single()
+        
+        const costPercent = parseFloat(settingsData?.value || '30') / 100
+        creditsDeducted = Math.round((license.credits_used || 1) * costPercent * 100) / 100
+
+        // Get user profile for credit check
+        const { data: profile } = await supabase
+          .from('users')
+          .select('*')
+          .eq('id', session.userId)
+          .single()
+
+        if (profile?.role !== 'admin') {
+          if ((profile?.credit_balance || 0) < creditsDeducted) {
+            return NextResponse.json({ error: 'Insufficient credits' }, { status: 400 })
+          }
+
+          // Deduct credits
+          await supabase
+            .from('users')
+            .update({ credit_balance: (profile?.credit_balance || 0) - creditsDeducted })
+            .eq('id', session.userId)
+
+          // Create credit transaction
+          await supabase.from('credit_transactions').insert({
+            seller_id: session.userId,
+            amount: creditsDeducted,
+            transaction_type: 'deduct',
+            reason: `Paid HWID change for ${license.customer_name || 'N/A'}`,
+            license_id: license_id
+          })
+        }
+      }
+
+      // Generate new license key with new HWID
+      const newLicenseKey = generateLicenseKey(
+        product,
+        license.customer_name || '',
+        new_hwid,
+        new Date(license.expiry_date)
+      )
+
+      // Update license with new HWID, key, increment change count
+      // Only update last_hwid_change_at for FREE changes (not paid ones)
+      const updateData: Record<string, any> = {
+        hwid: new_hwid,
+        license_key: newLicenseKey,
+        hwid_change_count: (license.hwid_change_count || 0) + 1
+      }
+      if (hasFreeChange) {
+        updateData.last_hwid_change_at = now.toISOString()
+      }
+      
+      await supabase
+        .from('licenses')
+        .update(updateData)
+        .eq('id', license_id)
+
+      // Create request record as auto-approved with original HWID and license key
+      const approvalReason = hasFreeChange 
+        ? (reason || 'Monthly free HWID change')
+        : (reason || `Paid HWID change (${creditsDeducted} credits)`)
+      
+      const { data, error } = await supabase
+        .from('approval_requests')
+        .insert({
+          license_id,
+          seller_id: session.userId,
+          request_type,
+          reason: approvalReason,
+          original_hwid: originalHwid,
+          original_license_key: originalLicenseKey,
+          new_hwid,
+          status: 'approved',
+          resolved_at: now.toISOString(),
+          resolved_by: session.userId
+        })
+        .select()
+        .single()
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 })
+      }
+
+      return NextResponse.json({ 
+        request: data, 
+        new_license_key: newLicenseKey,
+        auto_approved: true,
+        credits_deducted: creditsDeducted
+      })
+    }
+  }
+
+  // Normal flow - create pending request with original HWID and license key
   const { data, error } = await supabase
     .from('approval_requests')
     .insert({
@@ -60,6 +196,8 @@ export async function POST(request: NextRequest) {
       seller_id: session.userId,
       request_type,
       reason,
+      original_hwid: request_type === 'change_hwid' ? originalHwid : null,
+      original_license_key: request_type === 'change_hwid' ? originalLicenseKey : null,
       new_hwid: request_type === 'change_hwid' ? new_hwid : null,
       status: 'pending'
     })
@@ -79,7 +217,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const { request_id, status, new_hwid } = await request.json()
+  const { request_id, status, new_hwid, charge_credits, update_free_change_date } = await request.json()
 
   // Get the request details (use maybeSingle to handle missing joins gracefully)
   const { data: req, error: reqError } = await supabase
@@ -146,6 +284,33 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: 'New HWID and product required' }, { status: 400 })
       }
 
+      // Handle credit charge if specified by admin
+      if (charge_credits && charge_credits > 0) {
+        const { data: seller } = await supabase
+          .from('users')
+          .select('credit_balance, role')
+          .eq('id', req.seller_id)
+          .maybeSingle()
+
+        if (seller && seller.role !== 'admin') {
+          // Deduct credits from seller
+          await supabase
+            .from('users')
+            .update({ credit_balance: (seller.credit_balance || 0) - charge_credits })
+            .eq('id', req.seller_id)
+
+          // Record transaction
+          await supabase.from('credit_transactions').insert({
+            seller_id: req.seller_id,
+            amount: charge_credits,
+            transaction_type: 'deduct',
+            reason: `Admin-approved HWID change (${license.customer_name || 'N/A'})`,
+            admin_id: session.userId,
+            license_id: req.license_id
+          })
+        }
+      }
+
       // Generate new license key with same expiry date
       newLicenseKey = generateLicenseKey(
         product,
@@ -154,13 +319,20 @@ export async function PATCH(request: NextRequest) {
         new Date(license.expiry_date)
       )
 
-      // Update license with new HWID and key
+      // Update license with new HWID, key, increment change count
+      // Only update last_hwid_change_at if admin chooses to (for free changes)
+      const licenseUpdateData: Record<string, any> = {
+        hwid: finalHwid,
+        license_key: newLicenseKey,
+        hwid_change_count: (license.hwid_change_count || 0) + 1
+      }
+      if (update_free_change_date) {
+        licenseUpdateData.last_hwid_change_at = new Date().toISOString()
+      }
+      
       await supabase
         .from('licenses')
-        .update({
-          hwid: finalHwid,
-          license_key: newLicenseKey
-        })
+        .update(licenseUpdateData)
         .eq('id', req.license_id)
     }
   }
